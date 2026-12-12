@@ -1,12 +1,12 @@
 {
     "name": "@clovernt/tsdown",
     "type": "module",
-    "version": "0.1.1",
+    "version": "0.2.0",
     "description": "tsdown preset for CloverNT JavaScript plugins",
     "license": "GPL-3.0-only",
     "repository": {
         "type": "git",
-        "url": "git+ssh://git@github.com/Nixie24/tsdown-plugin-clovernt.git"
+        "url": "git+ssh://git@github.com/CloverNT/tsdown-plugin-clovernt.git"
     },
     "publishConfig": {
         "access": "public"

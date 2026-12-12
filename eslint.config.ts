@@ -12,6 +12,12 @@ export default antfu({
         braceStyle: "stroustrup",
     },
 
+    yaml: {
+        overrides: {
+            "yaml/indent": 2,
+        },
+    },
+
     typescript: {
         tsconfigPath: "tsconfig.json",
     },

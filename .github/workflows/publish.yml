@@ -1,0 +1,125 @@
+name: Publish
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  release:
+    name: Release
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Read version and resolve tag
+        id: meta
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          sha="$(git rev-parse --short HEAD)"
+          tag="${version}-${sha}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git rev-parse "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::tag $tag already exists"
+            exit 1
+          fi
+          echo "resolved tag: $tag"
+
+      - name: Pack tarball
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          pnpm pack --pack-destination release
+          ls -l release
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: release/*.tgz
+
+  publish:
+    name: Publish to npm
+    needs: [ci, release]
+    runs-on: ubuntu-latest
+    # Must match the environment of the package's Trusted Publisher on npmjs.com.
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@clovernt/tsdown
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Publish
+        run: |
+          set -euo pipefail
+          current="$(npm --version)"
+          lowest="11.5.1"
+          if [ "$(printf '%s\n%s\n' "$lowest" "$current" | sort -V | head -n 1)" != "$lowest" ]; then
+            echo "::error::npm $current is older than $lowest, which Trusted Publishing requires"
+            exit 1
+          fi
+
+          version="$(node -p 'require("./package.json").version')"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::@clovernt/tsdown $version is not a release version"
+            exit 1
+          fi
+
+          published="$(npm view "@clovernt/tsdown@$version" version 2>&1 || true)"
+          if [ "$published" = "$version" ]; then
+            echo "@clovernt/tsdown@$version is already on the registry; nothing to publish."
+            exit 0
+          fi
+
+          if [[ "$version" == *-* ]]; then
+            tag=next
+          else
+            tag=latest
+          fi
+          # Trusted Publishing authenticates through the OIDC id-token, so no NPM_TOKEN is needed.
+          # The build runs in prepack; --ignore-scripts would skip it, so it stays on.
+          npm publish --tag "$tag"
