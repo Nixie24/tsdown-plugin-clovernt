@@ -48,7 +48,7 @@ interface CloverntTsdownOptions {
     preload?: string | false | { source: string; output?: string };
     /** @default <srcDir>/renderer */
     renderer?: string | false | { source: string; output?: string };
-    /** Parent of the `outDir/<name>` output directory. @default "dist" */
+    /** Parent of the `outDir/<name>` output directory. `DIST_DIR` overrides it. @default "<cwd>/dist" */
     outDir?: string;
     /** watch-mode hot reload; disabled without `token` */
     remoteDebug?: {
@@ -105,6 +105,20 @@ export default defineConfig({
 ## Manifest
 
 The manifest is written to `outDir/<name>/clover.json` after a successful build, and that directory is emptied by tsdown's `clean` once at startup, not during watch. Entry fields are relative to the manifest, so the plugin directory the host loads must be `outDir/<name>`. `manifest` must not contain `name`, `type`, `format`, `entry`, `preloadEntry` or `rendererEntry`; those are derived from the build and setting them is an error.
+
+## Output directory
+
+`outDir` is the parent of the plugin directory, so the build writes to `<outDir>/<name>`. The value is resolved in this order:
+
+1. `DIST_DIR` environment variable
+2. `outDir` option
+3. `<cwd>/dist`
+
+`DIST_DIR` lets CI redirect the output without editing `tsdown.config.ts`:
+
+```bash
+DIST_DIR=dist pnpm build   # writes dist/<name>, even when outDir points at the plugin folder
+```
 
 ## Development
 

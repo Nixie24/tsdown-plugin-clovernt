@@ -5,6 +5,7 @@ import type { RemoteDebugOptions } from "./reload.ts";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import process from "node:process";
 import { logger as defaultLogger } from "./logger.ts";
 import { assertManifestFields, assertManifestValues, writeManifest } from "./manifest.ts";
 import { createReloadHook } from "./reload.ts";
@@ -61,8 +62,9 @@ export interface CloverntTsdownOptions {
      */
     renderer?: EntryOption;
     /**
-     * Output root, cleaned before the first build.
-     * @default "dist"
+     * Output root, cleaned before the first build. The `DIST_DIR` environment variable
+     * overrides it; when neither is set, `<cwd>/dist` is used.
+     * @default "<cwd>/dist"
      */
     outDir?: string;
     /**
@@ -289,13 +291,18 @@ export function defineConfig(options: CloverntTsdownOptions): UserConfig[] {
         format = "esm",
         manifest: extraManifest,
         srcDir = "src",
-        outDir: outDirParent = "dist",
+        outDir: configuredOutDir,
         logger = defaultLogger,
     } = options;
 
     if (typeof name !== "string" || name === "") {
         throw new Error("[CloverNT] name is required.");
     }
+    // `DIST_DIR` wins over `outDir`; with neither set, fall back to `<cwd>/dist`.
+    const envOutDir = process.env.DIST_DIR;
+    const outDirParent = envOutDir !== undefined && envOutDir !== ""
+        ? envOutDir
+        : configuredOutDir ?? path.join(process.cwd(), "dist");
     const outDir = path.join(outDirParent, name);
 
     assertManifestFields(extraManifest);
